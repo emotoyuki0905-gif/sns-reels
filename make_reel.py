@@ -14,6 +14,7 @@ BGM:      music/ に mp3/m4a/wav を入れるとランダムに1曲付ける（�
 """
 import glob
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -73,19 +74,53 @@ def font(path, size):
 NO_START = set('、。，．・：；？！ー～…‥」』）】〉》〕’”ゃゅょっぁぃぅぇぉャュョッァィゥェォ!?),.')
 
 
+BREAK_AFTER = set('、。，！？!?」』）')
+
+
+def wrap_greedy(para, f, max_w):
+    lines, cur = [], ''
+    for ch in para:
+        if cur and f.getlength(cur + ch) > max_w and ch not in NO_START:
+            lines.append(cur)
+            cur = ch
+        else:
+            cur += ch
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def wrap_para(para, f, max_w):
+    """1段落を折り返す。①句読点の後ろで切れればそこで切る ②だめなら行の長さをそろえて切る（「〜いき／ます。」のような泣き別れを防ぐ）"""
+    if f.getlength(para) <= max_w:
+        return [para]
+    # ① 句読点の後ろで切る（できるだけ行の長さがそろう組み合わせ）
+    cuts = [i + 1 for i, ch in enumerate(para[:-1]) if ch in BREAK_AFTER]
+    best = None
+    for n in range(1, min(3, len(cuts)) + 1):
+        for combo in itertools.combinations(cuts, n):
+            parts = [para[a:b] for a, b in zip((0,) + combo, combo + (len(para),))]
+            if all(p and f.getlength(p) <= max_w for p in parts):
+                score = (len(parts), max(f.getlength(p) for p in parts) - min(f.getlength(p) for p in parts))
+                if best is None or score < best[0]:
+                    best = (score, parts)
+        if best:
+            return best[1]
+    # ② 行数はそのままで、1行の幅をそろえて折り返す
+    n = len(wrap_greedy(para, f, max_w))
+    target = f.getlength(para) / n
+    for w in range(int(target) + 1, int(max_w) + 1, 8):
+        lines = wrap_greedy(para, f, w)
+        if len(lines) <= n:
+            return lines
+    return wrap_greedy(para, f, max_w)
+
+
 def wrap(text, f, max_w):
     """日本語を幅で折り返す（句読点が行頭に来ないようにする）"""
     lines = []
     for para in str(text).split('\n'):
-        cur = ''
-        for ch in para:
-            if cur and f.getlength(cur + ch) > max_w and ch not in NO_START:
-                lines.append(cur)
-                cur = ch
-            else:
-                cur += ch
-        if cur:
-            lines.append(cur)
+        lines += wrap_para(para, f, max_w) if para else []
     return lines or ['']
 
 
@@ -218,13 +253,13 @@ if style == 'story':
     bg = story_background()
     if title:  # 表紙: 縦書きのタイトル（最初のフレーム＝サムネイルになる）
         p = os.path.join(work, 'cover.png')
-        vertical_layer('\n'.join(title), 84).save(p)
+        vertical_layer('\n'.join(title), 96).save(p)
         overlays.append((p, 0.0, 3.2, False))
         t = 3.2
     for i, b in enumerate(beats):
         p = os.path.join(work, 'b%02d.png' % i)
         short = chars(b) <= 14 and '\n' not in b
-        (vertical_layer(b, 64) if short and i % 3 == 2 else horizontal_layer(b, 54, SERIF)).save(p)
+        (vertical_layer(b, 76) if short and i % 3 == 2 else horizontal_layer(b, 64, SERIF, max_w=900)).save(p)
         d = seconds(b) + (1.2 if i == len(beats) - 1 else 0)
         overlays.append((p, t, d, True))
         t += d + 0.15
@@ -232,7 +267,7 @@ else:
     bg = box_background()
     for i, b in enumerate(beats):
         p = os.path.join(work, 'b%02d.png' % i)
-        size = 62 if chars(b) <= 40 else 54 if chars(b) <= 70 else 46
+        size = 68 if chars(b) <= 40 else 58 if chars(b) <= 70 else 48
         horizontal_layer(b, size, SANS, center_y=1010, max_w=900).save(p)
         d = seconds(b) + (1.0 if i == len(beats) - 1 else 0)
         overlays.append((p, t, d, i > 0))

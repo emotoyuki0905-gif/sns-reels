@@ -448,7 +448,7 @@ else:
 os.makedirs('reels', exist_ok=True)
 dest = os.path.join('reels', name + '.mp4')
 cmd += ['-filter_complex', ';'.join(parts), '-map', '[vout]', '-map', amap,
-        '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+        '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-maxrate', '3M', '-bufsize', '6M', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
         '-r', str(FPS), '-g', str(FPS * 2),
         '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
         '-t', '%.2f' % total, '-movflags', '+faststart', dest]
@@ -456,9 +456,15 @@ subprocess.run(cmd, check=True)
 print('作成: %s（%s型 / %.1f秒 / 文%d個 / 写真%d枚 / %d bytes）' % (dest, style, total, len(beats), len(photos), os.path.getsize(dest)))
 
 # 古い動画を消す（ファイル名の最後の「-36進数のミリ秒」で判定）
+#  ・同じ投稿の前のバージョン（作り直す前の動画）はすぐ消す
+#  ・それ以外は KEEP_DAYS 日たったら消す
 limit = time.time() * 1000 - KEEP_DAYS * 86400 * 1000
+me = re.match(r'(.+)-([0-9a-z]{8,9})$', name)
 for f in glob.glob('reels/*.mp4'):
-    m = re.search(r'-([0-9a-z]{8,9})\.mp4$', f)
-    if m and int(m.group(1), 36) < limit:
+    m = re.search(r'([^/\\]+)-([0-9a-z]{8,9})\.mp4$', f)
+    if not m or os.path.basename(f) == name + '.mp4':
+        continue
+    older_version = me and m.group(1) == me.group(1) and int(m.group(2), 36) < int(me.group(2), 36)
+    if older_version or int(m.group(2), 36) < limit:
         os.remove(f)
         print('削除:', f)

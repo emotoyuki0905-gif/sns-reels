@@ -64,5 +64,17 @@ jobs:
         with:
           path: .
 
-      - id: deploy
+      # 公開はGitHub側の都合でたまに失敗する（"Fetching artifact metadata failed"）ので、少し待ってもう1回だけ試す
+      - id: deploy1
         uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - if: steps.deploy1.outcome == 'failure'
+        run: sleep 30
+
+      - id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+      - id: deploy
+        run: echo "page_url=${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url }}" >> "$GITHUB_OUTPUT"

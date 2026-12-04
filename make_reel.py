@@ -78,6 +78,7 @@ def font(path, size):
 NO_START = set('、。，．・：；？！ー～…‥」』）】〉》〕’”ゃゅょっぁぃぅぇぉャュョッァィゥェォ!?),.')
 BREAK_AFTER = set('、。，！？!?」』）')
 OPEN = set('「『（【')
+JOINS = ('ように', 'ために', 'ので', 'けど', 'のに', 'ても', 'れば', 'たら', 'ながら', 'くらい', 'ぐらい', 'ほど', 'まで', 'より')  # この後ろは切ってよい
 
 
 def is_hira(c):
@@ -108,9 +109,13 @@ def cut_points(para):
     for i, ch in enumerate(para):
         if i > 0 and para[i] not in NO_START and para[i - 1] not in OPEN:
             prev = para[i - 1]
-            if prev in BREAK_AFTER:
+            if prev in '」』）' and is_hira(ch):  # 「〜」を／「〜」が のように助詞が行頭に来るのは切らない
+                pass
+            elif prev in BREAK_AFTER:
                 pts[i] = 0
             elif depth == 0 and is_hira(prev) and word_start(ch):
+                pts[i] = 1
+            elif depth == 0 and any(para[:i].endswith(s) for s in JOINS) and not para[i:].startswith(('じゃ', 'です', 'だ', 'では', 'ない')):
                 pts[i] = 1
         if ch in OPEN:
             depth += 1
@@ -126,21 +131,21 @@ def wrap_para(para, f, max_w):
     pts = cut_points(para)
     cands = sorted(pts)
     n = len(wrap_greedy(para, f, max_w))
-    for lines_n in (n, n + 1):
+    best = None
+    for extra, lines_n in enumerate((n, n + 1)):  # 句読点で切れるなら、1行増えてもそちらを選ぶことがある
         k = lines_n - 1
         if k > 3 or k > len(cands):
             break
-        best = None
         for combo in itertools.combinations(cands, k):
             parts = [para[a:b] for a, b in zip((0,) + combo, combo + (len(para),))]
             ws = [f.getlength(p) for p in parts]
             if max(ws) > max_w:
                 continue
-            score = (max(ws) - min(ws)) + sum(pts[c] for c in combo) * max_w * 0.18
+            score = (max(ws) - min(ws)) + sum(pts[c] for c in combo) * max_w * 0.18 + extra * max_w * 0.12
             if best is None or score < best[0]:
                 best = (score, parts)
-        if best:
-            return best[1]
+    if best:
+        return best[1]
     # だめなら、行数はそのままで1行の幅をそろえて折り返す
     target = f.getlength(para) / n
     for w in range(int(target) + 1, int(max_w) + 1, 8):
@@ -299,7 +304,7 @@ def mood(img, bw, bh, color=0.55, bright=0.5):
 
 # 白箱型のレイアウト
 BOX_TITLE_Y = 330          # タイトルの真ん中
-BAND = (620, 1480)         # 写真を置く帯（上端・下端）
+BAND = (600, 1560)         # 写真を置く帯（上端・下端）
 BOX_TEXT_Y = (BAND[0] + BAND[1]) // 2
 
 

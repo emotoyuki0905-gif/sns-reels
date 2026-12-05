@@ -152,7 +152,7 @@ def make(path, seconds, seed):
     y = buf + 0.5 * wet
     y = y[:, :int((seconds + 0.5) * SR)]
     rms = float(np.sqrt(np.mean(y ** 2))) or 1.0
-    y *= 0.09 / rms  # 声のない動画なので、ほどよい大きさ（約 -21dBFS）にそろえる
+    y *= 0.12 / rms  # 声のない動画なので、ほどよい大きさ（約 -18dBFS）にそろえる
     peak = float(np.abs(y).max())
     if peak > 0.9:
         y *= 0.9 / peak

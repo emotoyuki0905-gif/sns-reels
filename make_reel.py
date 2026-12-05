@@ -8,10 +8,10 @@ SNSオートパイロット: 文字だけのリール動画を作る（GitHub Ac
 入力（環境変数）:
   REEL_FILE   出力ファイル名（英数字・-・_）。reels/<REEL_FILE>.mp4 に保存
   REEL_SCRIPT 台本のJSON {"style":"story|box","title":["1行目","2行目"],"beats":["文1","文2",...],
-              "footer":"@name（空なら出さない）","music":true}
+              "footer":"@name（空なら出さない）","ending":"最後の言葉（／で改行。空なら出さない）","music":true}
 背景写真: backgrounds/ に jpg/png があればそれを使う。無ければ無料写真（Unsplashライセンス、picsum.photos 経由）を取ってくる。
           取れなければ暗いグラデーションにする
-BGM:      music/ に mp3/m4a/wav を入れるとランダムに1曲付ける（無ければ無音）
+BGM:      music/ に mp3/m4a/wav があればランダムに1曲付ける。無ければ bgm.py がその場で静かなピアノ曲を作る
 """
 import glob
 import hashlib
@@ -42,7 +42,9 @@ beats = [str(b).strip() for b in spec.get('beats', []) if str(b).strip()][:16]
 if not beats:
     sys.exit('台本に文がありません')
 footer = str(spec.get('footer', '') or '')[:40]
-rnd = random.Random(int(hashlib.md5(name.encode()).hexdigest(), 16))
+ending = [s.strip() for s in re.split(r'[／/\n]', str(spec.get('ending', '') or '')) if s.strip()][:3]
+seed = int(hashlib.md5(name.encode()).hexdigest(), 16)
+rnd = random.Random(seed)
 work = os.path.join(os.environ.get('RUNNER_TEMP', '/tmp'), 'reel_' + name)
 os.makedirs(work, exist_ok=True)
 
@@ -231,6 +233,31 @@ def horizontal_layer(text, size, family, center_y=960, max_w=900):
     return layer
 
 
+def ending_layer(lines, center_y=900):
+    """最後の言葉: 1行目を大きく、2行目からは小さめ。あいだに短い線"""
+    fs = []
+    for i, t in enumerate(lines):
+        s = 92 if i == 0 else 60
+        while font(SERIF, s).getlength(t) > 940 and s > 36:
+            s -= 4
+        fs.append(font(SERIF, s))
+    rule = 70 if len(lines) > 1 else 0  # 線のぶんの高さ
+    heights = [f.size * 1.5 for f in fs]
+    top = center_y - (sum(heights) + rule) / 2
+    layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+
+    def draw(d, fill):
+        y = top
+        for i, (t, f) in enumerate(zip(lines, fs)):
+            d.text((W / 2, y + heights[i] / 2), t, font=f, fill=fill, anchor='mm')
+            y += heights[i]
+            if i == 0 and rule:
+                d.line([(W / 2 - 40, y + rule / 2), (W / 2 + 40, y + rule / 2)], fill=fill, width=3)
+                y += rule
+    draw_shadowed(layer, draw)
+    return layer
+
+
 # ---------- 背景写真 ----------
 # 無料で使える写真（Unsplashライセンス）。picsum.photos のID。人の顔・文字・商品が目立たない、風景・空・海・道などを選んだ
 PHOTO_IDS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 27, 28, 29, 37, 38, 43, 46, 47, 51, 52, 53, 54, 57, 58, 61, 62,
@@ -338,43 +365,54 @@ def seconds(text):
 
 
 texts = []   # (png, start, dur, fade_in)
-segs = []    # 文ごとの区切り (start, dur)
+segs = []    # 文ごとの区切り (start, dur, 種類)
 t = 0.0
+hold = 0 if ending else 1  # 最後の言葉が無いときは、最後の文を長めに出す
 if style == 'story':
     if title:  # 表紙: 縦書きのタイトル（最初のフレーム＝サムネイルになる）
         p = os.path.join(work, 'cover.png')
         vertical_layer('\n'.join(title), 100).save(p)
         texts.append((p, 0.0, 3.2, False))
-        segs.append((0.0, 3.2))
+        segs.append((0.0, 3.2, 'cover'))
         t = 3.2
     for i, b in enumerate(beats):
         p = os.path.join(work, 'b%02d.png' % i)
         horizontal_layer(b, 72 if chars(b) <= 40 else 62, SERIF, center_y=930, max_w=920).save(p)
-        d = seconds(b) + (1.2 if i == len(beats) - 1 else 0)
+        d = seconds(b) + (1.2 * hold if i == len(beats) - 1 else 0)
         texts.append((p, t, d, True))
-        segs.append((t, d))
+        segs.append((t, d, 'beat'))
         t += d + 0.15
 else:
     for i, b in enumerate(beats):
         p = os.path.join(work, 'b%02d.png' % i)
         size = 70 if chars(b) <= 40 else 60 if chars(b) <= 70 else 50
         horizontal_layer(b, size, SANS, center_y=BOX_TEXT_Y, max_w=920).save(p)
-        d = seconds(b) + (1.0 if i == len(beats) - 1 else 0)
+        d = seconds(b) + (1.0 * hold if i == len(beats) - 1 else 0)
         texts.append((p, t, d, i > 0))
-        segs.append((t, d))
+        segs.append((t, d, 'beat'))
         t += d
+if ending:  # 最後の言葉: 画面いっぱいの写真の上に（どちらの型でも同じ）
+    d = 4.8
+    p = os.path.join(work, 'ending.png')
+    ending_layer(ending).save(p)
+    texts.append((p, t + 0.4, d - 0.4, True))  # 写真が切り替わってから文字を出す
+    segs.append((t, d, 'end'))
+    t += d
 total = round(t, 2)
 
 # 背景: 文ごとに写真を変える（前の写真の上に次の写真がふわっと重なる）
 photos = photo_list(len(segs))
 bgs = []  # (jpg, start, dur, fade_in, pan)
-for k, (s, d) in enumerate(segs):
+for k, (s, d, kind) in enumerate(segs):
     end = segs[k + 1][0] + 0.6 if k + 1 < len(segs) else total
     p = os.path.join(work, 'bg%02d.jpg' % k)
-    if style == 'story':
+    if style == 'story' or kind == 'end':
         bw, bh = int(W * 1.12), int(H * 1.12)
         src = photos[k] if photos else gradient(bw, bh)
-        mood(src, bw, bh).save(p, quality=92)
+        if kind == 'end':  # 最後は少し明るく、前向きな印象に
+            mood(src, bw, bh, color=0.65, bright=0.6).save(p, quality=92)
+        else:
+            mood(src, bw, bh).save(p, quality=92)
         bgs.append((p, s, end - s, k > 0, k % 2))
     else:
         frame = Image.new('RGB', (W, H), '#000000')
@@ -403,10 +441,21 @@ for p, start, dur, *_ in bgs + overlays:
     cmd += ['-loop', '1', '-framerate', str(FPS), '-t', '%.2f' % dur, '-i', p]
 
 songs = sorted(glob.glob('music/*.mp3') + glob.glob('music/*.m4a') + glob.glob('music/*.wav'))
-use_music = bool(spec.get('music', True)) and bool(songs)
+song, song_vol = None, 1.0
+if spec.get('music', True):
+    if songs:  # 自分で入れた曲があればそれを使う
+        song, song_vol = rnd.choice(songs), 0.7
+        print('BGM:', song)
+    else:  # 無ければその場で作曲する
+        try:
+            import bgm
+            song = os.path.join(work, 'bgm.wav')
+            bgm.make(song, total + 0.5, seed)
+        except Exception as e:  # noqa: BLE001
+            print('BGMを作れませんでした（無音にします）:', e)
+            song = None
+use_music = song is not None
 if use_music:
-    song = rnd.choice(songs)
-    print('BGM:', song)
     cmd += ['-stream_loop', '-1', '-i', song]
 else:
     cmd += ['-f', 'lavfi', '-t', '%.2f' % total, '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100']
@@ -432,15 +481,15 @@ for p, start, dur, fade_in in overlays:
     fx = 'format=rgba'
     if fade_in:
         fx += ',fade=t=in:st=0:d=0.5:alpha=1'
-    if dur < total - 0.01:
+    if start + dur < total - 0.05:  # 最後まで出ている文字は消さない
         fx += ',fade=t=out:st=%.2f:d=0.45:alpha=1' % max(0.1, dur - 0.45)
     parts.append('[%d:v]%s,setpts=PTS-STARTPTS+%.2f/TB[o%d]' % (idx, fx, start, idx))
     parts.append('[%s][o%d]overlay=0:0:eof_action=pass[b%d]' % (last, idx, idx))
     last = 'b%d' % idx
 parts.append('[%s]format=yuv420p[vout]' % last)
 if use_music:
-    parts.append('[%d:a]atrim=0:%.2f,asetpts=PTS-STARTPTS,volume=0.7,afade=t=in:d=0.8,afade=t=out:st=%.2f:d=2[aout]'
-                 % (audio_idx, total, max(0, total - 2)))
+    parts.append('[%d:a]atrim=0:%.2f,asetpts=PTS-STARTPTS,volume=%.2f,afade=t=in:d=0.8,afade=t=out:st=%.2f:d=2.5[aout]'
+                 % (audio_idx, total, song_vol, max(0, total - 2.5)))
     amap = '[aout]'
 else:
     amap = '%d:a' % audio_idx

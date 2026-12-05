@@ -237,7 +237,7 @@ def ending_layer(lines, center_y=900):
     """最後の言葉: 1行目を大きく、2行目からは小さめ。あいだに短い線"""
     fs = []
     for i, t in enumerate(lines):
-        s = 92 if i == 0 else 60
+        s = 100 if i == 0 else 66
         while font(SERIF, s).getlength(t) > 940 and s > 36:
             s -= 4
         fs.append(font(SERIF, s))
@@ -409,8 +409,8 @@ for k, (s, d, kind) in enumerate(segs):
     if style == 'story' or kind == 'end':
         bw, bh = int(W * 1.12), int(H * 1.12)
         src = photos[k] if photos else gradient(bw, bh)
-        if kind == 'end':  # 最後は少し明るく、前向きな印象に
-            mood(src, bw, bh, color=0.65, bright=0.6).save(p, quality=92)
+        if kind == 'end':  # 最後は色を少し残して、前向きな印象に
+            mood(src, bw, bh, color=0.7, bright=0.5).save(p, quality=92)
         else:
             mood(src, bw, bh).save(p, quality=92)
         bgs.append((p, s, end - s, k > 0, k % 2))

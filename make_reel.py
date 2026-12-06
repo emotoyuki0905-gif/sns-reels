@@ -11,7 +11,7 @@ SNSオートパイロット: 文字だけのリール動画を作る（GitHub Ac
               "footer":"@name（空なら出さない）","ending":"最後の言葉（／で改行。空なら出さない）","music":true}
 背景写真: backgrounds/ に jpg/png があればそれを使う。無ければ無料写真（Unsplashライセンス、picsum.photos 経由）を取ってくる。
           取れなければ暗いグラデーションにする
-BGM:      music/ に mp3/m4a/wav があればランダムに1曲付ける。無ければ bgm.py がその場で静かなピアノ曲を作る
+BGM:      music/ に mp3/m4a/wav があればランダムに1曲付ける。無ければ bgm.py がその場で明るいピアノ曲を作る
 """
 import glob
 import hashlib

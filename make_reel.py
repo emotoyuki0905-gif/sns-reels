@@ -502,7 +502,13 @@ cmd += ['-filter_complex', ';'.join(parts), '-map', '[vout]', '-map', amap,
         '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
         '-t', '%.2f' % total, '-movflags', '+faststart', dest]
 subprocess.run(cmd, check=True)
-print('作成: %s（%s型 / %.1f秒 / 文%d個 / 写真%d枚 / %d bytes）' % (dest, style, total, len(beats), len(photos), os.path.getsize(dest)))
+# LINEの動画メッセージ用のサムネイル（幅480のJPEG。1MB以下）
+try:
+    subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-ss', '1.5', '-i', dest,
+                    '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '5', os.path.join('reels', name + '.jpg')], check=True)
+except Exception as e:  # noqa: BLE001
+    print('サムネイルを作れませんでした:', e)
+print('作成:%s（%s型 / %.1f秒 / 文%d個 / 写真%d枚 / %d bytes）' % (dest, style, total, len(beats), len(photos), os.path.getsize(dest)))
 
 # 古い動画を消す（ファイル名の最後の「-36進数のミリ秒」で判定）
 #  ・同じ投稿の前のバージョン（作り直す前の動画）はすぐ消す
@@ -517,3 +523,5 @@ for f in glob.glob('reels/*.mp4'):
     if older_version or int(m.group(2), 36) < limit:
         os.remove(f)
         print('削除:', f)
+        if os.path.exists(f[:-4] + '.jpg'):
+            os.remove(f[:-4] + '.jpg')

@@ -455,33 +455,55 @@ def cmp_room(hour=None, floor_y=FLOOR_Y, window=True):
     return img
 
 
-def figure(img, cx, ground, s, color, mood='flat', pose='stand'):
-    """平らな人物。mood: smile/flat/sad/think/up、pose: stand/sit"""
-    L = Image.new('RGBA', (W * SS, H * SS), (0, 0, 0, 0))
+def figure(img, cx, ground, s, color, mood='flat', pose='stand', u=0.0, phase=0.0, wave=False):
+    """平らな人物（動く）。mood: smile/flat/sad/think/up、pose: stand/sit。u＝場面が始まってからの秒数。
+    動き: 下からせり上がる登場、息づかい（上下）、まばたき、腕のゆれ・手を振る、座っているときは書く手"""
+    e = min(1.0, max(0.0, u / 0.45))
+    ground0 = ground
+    ground = ground0 + (1 - e) ** 3 * 90 * s       # 登場: 下からせり上がる
+    ph = u + phase
+    bob = math.sin(ph * 2 * math.pi / 2.6) * 5 * s  # 息づかい
+    swing = math.sin(ph * 2 * math.pi / 2.6) * 6 * s
+    sway = math.sin(ph * 2 * math.pi / 3.4)
+    blink = (u + phase * 1.3) % 3.4 < 0.13
+    wide = 620 if pose == 'sit' else 330
+    ox, oy = int(cx - 300 * s), int(ground - 800 * s)
+    lw_, lh_ = int((300 + wide) * s) + 4, int(840 * s) + 4
+    L = Image.new('RGBA', (lw_ * SS, lh_ * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(L)
     c = tuple(color) + (255,)
     white = (255, 255, 255, 255)
 
+    def X(x):
+        return (x - ox) * SS
+
+    def Y(y):
+        return (y - oy) * SS
+
     def rr(x0, y0, x1, y1, r, fill=c):
-        d.rounded_rectangle([x0 * SS, y0 * SS, x1 * SS, y1 * SS], radius=r * SS, fill=fill)
+        d.rounded_rectangle([X(x0), Y(y0), X(x1), Y(y1)], radius=r * SS, fill=fill)
 
     def disc(x, y, r, fill=c):
-        d.ellipse([(x - r) * SS, (y - r) * SS, (x + r) * SS, (y + r) * SS], fill=fill)
+        d.ellipse([X(x - r), Y(y - r), X(x + r), Y(y + r)], fill=fill)
 
     def limb(pts, wd, fill=c):
-        sp = [(x * SS, y * SS) for x, y in pts]
+        sp = [(X(x), Y(y)) for x, y in pts]
         d.line(sp, fill=fill, width=int(wd * SS), joint='curve')
         for x, y in (sp[0], sp[-1]):
             d.ellipse([x - wd * SS / 2, y - wd * SS / 2, x + wd * SS / 2, y + wd * SS / 2], fill=fill)
 
+    def box(x0, y0, x1, y1):
+        return [X(x0), Y(y0), X(x1), Y(y1)]
+
     tw, th, hr = 200 * s, 260 * s, 92 * s
     hip = ground - (230 if pose == 'stand' else 210) * s
-    top = hip - th
+    top = hip - th + bob
     sy = top + 56 * s
     lx, rx = cx - tw / 2 + 18 * s, cx + tw / 2 - 18 * s
+    hx = cx + (sway * 6 * s if mood in ('think', 'sad') else 0)
     hy = top - hr - 6 * s + (16 * s if mood == 'sad' else 0)
-    ImageDraw.Draw(img).ellipse([cx - 130 * s, ground - 12 * s, cx + (270 if pose == 'sit' else 130) * s, ground + 20 * s], fill=(207, 199, 185))
     dy = hip - 60 * s  # 机の天板の高さ（座るとき）
+    ImageDraw.Draw(img).ellipse([cx - 130 * s, ground0 - 12 * s, cx + (270 if pose == 'sit' else 130) * s, ground0 + 20 * s], fill=(207, 199, 185))
     if pose == 'stand':
         for k in (-50, 50):
             rr(cx + (k - 31) * s, hip - 10 * s, cx + (k + 31) * s, ground, 28 * s)
@@ -497,104 +519,121 @@ def figure(img, cx, ground, s, color, mood='flat', pose='stand'):
     rr(cx - tw / 2, top, cx + tw / 2, hip + 30 * s, 70 * s)
     if pose == 'sit':
         limb([(lx, sy), (lx + 10 * s, sy + 110 * s), (cx + 60 * s, hip - 12 * s)], 46 * s)
-        limb([(rx, sy), (rx + 50 * s, sy + 90 * s), (cx + 250 * s, dy - 14 * s)], 46 * s)
+        pen = cx + 250 * s + math.sin(u * 2 * math.pi / 0.8) * 28 * s  # 書く手
+        limb([(rx, sy), (rx + 50 * s, sy + 90 * s), (pen, dy - 14 * s)], 46 * s)
     else:
-        limb([(lx, sy), (lx - 30 * s, sy + 100 * s), (lx - 24 * s, sy + 195 * s)], 46 * s)
-        if mood == 'up':
-            limb([(rx, sy), (rx + 70 * s, sy - 50 * s), (rx + 95 * s, sy - 170 * s)], 46 * s)
+        limb([(lx, sy), (lx - 30 * s, sy + 100 * s), (lx - 24 * s + swing, sy + 195 * s)], 46 * s)
+        if wave or mood == 'up':
+            hand = rx + 95 * s + math.sin(u * 2 * math.pi * 1.7 + phase) * 38 * s  # 手を振る
+            limb([(rx, sy), (rx + 70 * s, sy - 50 * s), (hand, sy - 170 * s)], 46 * s)
         elif mood == 'think':
-            limb([(rx, sy), (rx + 50 * s, sy + 70 * s), (cx + 46 * s, hy + hr - 6 * s)], 46 * s)
+            limb([(rx, sy), (rx + 50 * s, sy + 70 * s), (hx + 46 * s, hy + hr - 6 * s)], 46 * s)
         else:
-            limb([(rx, sy), (rx + 30 * s, sy + 100 * s), (rx + 24 * s, sy + 195 * s)], 46 * s)
+            limb([(rx, sy), (rx + 30 * s, sy + 100 * s), (rx + 24 * s - swing, sy + 195 * s)], 46 * s)
     rr(cx - 26 * s, top - 16 * s, cx + 26 * s, top + 12 * s, 8 * s)
-    disc(cx, hy, hr)
+    disc(hx, hy, hr)
     ex = 34 * s
     lk = (7 * s, -7 * s) if mood == 'think' else (0, 0)
-    for sg in (-1, 1):
-        disc(cx + sg * ex + lk[0], hy - 4 * s + lk[1], 10 * s, white)
     wd = max(4, int(8 * s * SS))
-
-    def box(x0, y0, x1, y1):
-        return [x0 * SS, y0 * SS, x1 * SS, y1 * SS]
-
+    for sg in (-1, 1):
+        px, py = hx + sg * ex + lk[0], hy - 4 * s + lk[1]
+        if blink:
+            d.line([(X(px - 10 * s), Y(py)), (X(px + 10 * s), Y(py))], fill=white, width=wd)
+        else:
+            disc(px, py, 10 * s, white)
     if mood == 'smile':
-        d.arc(box(cx - 32 * s, hy + 4 * s, cx + 32 * s, hy + 52 * s), 20, 160, fill=white, width=wd)
+        d.arc(box(hx - 32 * s, hy + 4 * s, hx + 32 * s, hy + 52 * s), 20, 160, fill=white, width=wd)
     elif mood == 'up':
-        d.pieslice(box(cx - 36 * s, hy + 6 * s, cx + 36 * s, hy + 60 * s), 0, 180, fill=white)
+        d.pieslice(box(hx - 36 * s, hy + 6 * s, hx + 36 * s, hy + 60 * s), 0, 180, fill=white)
     elif mood == 'sad':
-        d.arc(box(cx - 26 * s, hy + 34 * s, cx + 26 * s, hy + 78 * s), 200, 340, fill=white, width=wd)
+        d.arc(box(hx - 26 * s, hy + 34 * s, hx + 26 * s, hy + 78 * s), 200, 340, fill=white, width=wd)
         for sg in (-1, 1):
-            d.line([((cx + sg * (ex + 16 * s)) * SS, (hy - 20 * s) * SS), ((cx + sg * (ex - 16 * s)) * SS, (hy - 36 * s) * SS)], fill=white, width=wd)
+            d.line([(X(hx + sg * (ex + 16 * s)), Y(hy - 20 * s)), (X(hx + sg * (ex - 16 * s)), Y(hy - 36 * s))], fill=white, width=wd)
     else:
         off = 10 * s if mood == 'think' else 0
-        d.line([((cx - 22 * s + off) * SS, (hy + 38 * s) * SS), ((cx + 22 * s + off) * SS, (hy + 38 * s) * SS)], fill=white, width=wd)
-    small = L.resize((W, H), Image.LANCZOS)
-    img.paste(small, (0, 0), small)
+        d.line([(X(hx - 22 * s + off), Y(hy + 38 * s)), (X(hx + 22 * s + off), Y(hy + 38 * s))], fill=white, width=wd)
+    small = L.resize((lw_, lh_), Image.LANCZOS)
+    img.paste(small, (ox, oy), small)
+
+
+def new_ui():
+    return Image.new('RGBA', (W, H), (0, 0, 0, 0))
 
 
 def disclaimer_line(d, y=1845):
     d.text((W / 2, y), DISCLAIMER, font=font(SANS, 30), fill=(110, 114, 124), anchor='mm')
 
 
+def cmp_seconds(kind, text):
+    if kind in ('差', '正'):
+        return 4.6
+    return max(2.8, min(4.2, 1.2 + chars(str(text).replace('／', '')) * 0.1))
+
+
 def cmp_cover():
-    """表紙: 上に問い、下に2人（名札つき）"""
-    img = cmp_room(None, window=False)
-    d = ImageDraw.Draw(img)
+    """表紙: 上に問い、下に2人（名札つき）。受けた人は手を振る"""
+    ui = new_ui()
+    d = ImageDraw.Draw(ui)
     draw_caption(d, '\n'.join(title) if title else '同じ場面で、\nどれだけ差がつく？', W / 2, 470, size=92, max_w=960, max_lines=3)
-    for cx, col, md, who in ((300, INDIGO, 'smile', 'a'), (780, GRAYC, 'flat', 'b')):
-        figure(img, cx, FLOOR_Y, 0.82, col, md)
-        name_tag(d, cx, 820, who)
+    name_tag(d, 300, 820, 'a')
+    name_tag(d, 780, 820, 'b')
     disclaimer_line(d)
-    return img
+    return {'bg': cmp_room(None, window=False), 'ui': ui, 'dur': 3.2,
+            'figs': [dict(cx=300, ground=FLOOR_Y, s=0.82, color=INDIGO, mood='smile', wave=True, phase=0.0),
+                     dict(cx=780, ground=FLOOR_Y, s=0.82, color=GRAYC, mood='flat', phase=1.1)]}
 
 
 def cmp_scene(kind, chip, text, tokens):
     """共通の場面（2人）または、受けた人／受けてない人の場面（1人）"""
-    img = cmp_room(hour_of(chip))
-    d = ImageDraw.Draw(img)
+    ui = new_ui()
+    d = ImageDraw.Draw(ui)
     toks = [x.strip() for x in re.split(r'[,、 ]+', tokens or '') if x.strip()]
     pose = 'sit' if '座る' in toks else 'stand'
     md = next((MOODS[x] for x in toks if x in MOODS), None)
     if chip:
         pill(d, W / 2, 250, chip, 54, INK)
     if kind == '共':
-        for cx, col, who in ((300, INDIGO, 'a'), (780, GRAYC, 'b')):
-            figure(img, cx, FLOOR_Y, 0.82, col, md or 'flat')
-            name_tag(d, cx, 820, who)
+        figs = [dict(cx=300, ground=FLOOR_Y, s=0.82, color=INDIGO, mood=md or 'flat', phase=0.0),
+                dict(cx=780, ground=FLOOR_Y, s=0.82, color=GRAYC, mood=md or 'flat', phase=1.1)]
+        name_tag(d, 300, 820, 'a')
+        name_tag(d, 780, 820, 'b')
     else:
         who = 'a' if kind == '受' else 'b'
         cx = 430 if pose == 'sit' else 540
-        figure(img, cx, FLOOR_Y, 1.0, INDIGO if who == 'a' else GRAYC, md or ('smile' if who == 'a' else 'flat'), pose)
+        figs = [dict(cx=cx, ground=FLOOR_Y, s=1.0, color=INDIGO if who == 'a' else GRAYC,
+                     mood=md or ('smile' if who == 'a' else 'flat'), pose=pose, phase=0.0)]
         name_tag(d, cx, 690, who)
     draw_caption(d, text, W / 2, 1650, size=62, max_w=940, max_lines=3)
     disclaimer_line(d)
-    return img
+    return {'bg': cmp_room(hour_of(chip)), 'ui': ui, 'figs': figs, 'dur': cmp_seconds(kind, text)}
 
 
 def cmp_diff(left, right):
     """差: 2人を左右に並べ、結果を一言ずつ"""
-    img = cmp_room(None, floor_y=1030, window=False)
-    d = ImageDraw.Draw(img)
+    ui = new_ui()
+    d = ImageDraw.Draw(ui)
     pill(d, W / 2, 260, '2人の違い', 54, INK)
-    for cx, col, md, who, txt in ((290, INDIGO, 'smile', 'a', left), (790, GRAYC, 'flat', 'b', right)):
-        figure(img, cx, 1030, 0.7, col, md)
+    for cx, who, txt in ((290, 'a', left), (790, 'b', right)):
         name_tag(d, cx, 495, who)
         draw_caption(d, txt, cx, 1290, size=50, max_w=470, max_lines=5)
     disclaimer_line(d)
-    return img
+    return {'bg': cmp_room(None, floor_y=1030, window=False), 'ui': ui, 'dur': 4.6,
+            'figs': [dict(cx=290, ground=1030, s=0.7, color=INDIGO, mood='smile', phase=0.0),
+                     dict(cx=790, ground=1030, s=0.7, color=GRAYC, mood='flat', phase=1.1)]}
 
 
 def cmp_term(term, plain):
     """違いの正体: 認知科学の言葉を1つ、やさしい言い換えで"""
-    img = Image.new('RGB', (W, H), WALL)
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([80, 420, 1000, 1500], radius=56, fill=(255, 255, 255), outline=(225, 220, 210), width=4)
+    bg = Image.new('RGB', (W, H), WALL)
+    ImageDraw.Draw(bg).rounded_rectangle([80, 420, 1000, 1500], radius=56, fill=(255, 255, 255), outline=(225, 220, 210), width=4)
+    ui = new_ui()
+    d = ImageDraw.Draw(ui)
     pill(d, W / 2, 570, '違いの正体', 48, INDIGO)
     draw_caption(d, term, W / 2, 800, size=100, max_w=900, color=INDIGO, accent=INDIGO, max_lines=1)
     d.line([(W / 2 - 60, 920), (W / 2 + 60, 920)], fill=INDIGO, width=6)
     draw_caption(d, plain, W / 2, 1170, size=52, max_w=820, max_lines=6)
     disclaimer_line(d)
-    return img
+    return {'bg': bg, 'ui': ui, 'figs': [], 'dur': 4.6}
 
 
 def parse_cmp(line):
@@ -606,19 +645,46 @@ def parse_cmp(line):
     return parts[0], parts[1], parts[2], parts[3]
 
 
-def cmp_frame(line):
+def cmp_build(line):
     kind, p1, p2, p3 = parse_cmp(line)
     if kind == '差':
-        return kind, p2, cmp_diff(p1, p2)
+        return cmp_diff(p1, p2)
     if kind == '正':
-        return kind, p2, cmp_term(p1, p2)
-    return kind, p2, cmp_scene(kind, p1, p2, p3)
+        return cmp_term(p1, p2)
+    return cmp_scene(kind, p1, p2, p3)
 
 
-def cmp_seconds(kind, text):
-    if kind in ('差', '正'):
-        return 4.6
-    return max(2.8, min(4.2, 1.2 + chars(text) * 0.1))
+def render_scenes(path, scenes, tail=0.6):
+    """比較型: 場面ごとに人物を動かして、1本の無音動画に書き出す。最後の絵を tail 秒だけ長く止める"""
+    cmd = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
+           '-s', '%dx%d' % (W, H), '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
+           '-pix_fmt', 'yuv420p', path]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    last = None
+    for sc in scenes:
+        n = int(round(sc['dur'] * FPS))
+        for i in range(n):
+            u = i / FPS
+            fr = sc['bg'].copy()
+            for f in sc['figs']:
+                figure(fr, f['cx'], f['ground'], f['s'], f['color'], f.get('mood', 'flat'), f.get('pose', 'stand'),
+                       u=u, phase=f.get('phase', 0.0), wave=f.get('wave', False))
+            ui = sc['ui']
+            a = min(1.0, u / 0.35)  # 字幕・名札はふわっと出る
+            if a < 1.0:
+                ui = ui.copy()
+                ui.putalpha(ui.getchannel('A').point(lambda v, a=a: int(v * a)))
+            fr.paste(ui, (0, 0), ui)
+            if last is not None and u < 0.4:  # 前の場面からなめらかに切り替える
+                k = u / 0.4
+                fr = Image.blend(last, fr, k * k * (3 - 2 * k))
+            proc.stdin.write(fr.tobytes())
+        last = fr
+    for _ in range(int(round(tail * FPS))):
+        proc.stdin.write(last.tobytes())
+    proc.stdin.close()
+    if proc.wait() != 0:
+        sys.exit('比較型の場面動画を作れませんでした')
 
 
 # ---------- 組み立て ----------
@@ -647,15 +713,9 @@ if style == 'story':
         t += d + 0.15
 elif style == 'compare':
     # 比較型: 場面ごとに1枚の絵（部屋・人物・字幕まで入った全画面）を作って、順に切り替える
-    frames.append(cmp_cover())
-    segs.append((0.0, 3.2, 'scene'))
-    t = 3.2
-    for b in beats:
-        kind, text, img = cmp_frame(b)
-        d = cmp_seconds(kind, text)
-        frames.append(img)
-        segs.append((t, d, 'scene'))
-        t += d
+    scenes = [cmp_cover()] + [cmp_build(b) for b in beats]
+    t = round(sum(sc['dur'] for sc in scenes), 2)
+    segs.append((0.0, t, 'scene'))  # 場面は全部で1本の動画にする（人物が動く）
 else:
     for i, b in enumerate(beats):
         p = os.path.join(work, 'b%02d.png' % i)
@@ -687,8 +747,9 @@ for k, (s, d, kind) in enumerate(segs):
     end = segs[k + 1][0] + 0.6 if k + 1 < len(segs) else total
     p = os.path.join(work, 'bg%02d.jpg' % k)
     if style == 'compare' and kind != 'end':
-        frames[k].save(p, quality=93)
-        bgs.append((p, s, end - s, k > 0, None))
+        p = os.path.join(work, 'scenes.mp4')
+        render_scenes(p, scenes)
+        bgs.append((p, s, end - s, False, None))
     elif style == 'story' or kind == 'end':
         bw, bh = int(W * 1.12), int(H * 1.12)
         src = photos[min(k, len(photos) - 1)] if photos else gradient(bw, bh)
@@ -721,7 +782,10 @@ Image.new('RGB', (W, H), '#000000').save(base)
 cmd = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
        '-loop', '1', '-framerate', str(FPS), '-t', '%.2f' % total, '-i', base]
 for p, start, dur, *_ in bgs + overlays:
-    cmd += ['-loop', '1', '-framerate', str(FPS), '-t', '%.2f' % dur, '-i', p]
+    if p.endswith('.mp4'):  # 比較型の場面動画
+        cmd += ['-t', '%.2f' % dur, '-i', p]
+    else:
+        cmd += ['-loop', '1', '-framerate', str(FPS), '-t', '%.2f' % dur, '-i', p]
 
 songs = sorted(glob.glob('music/*.mp3') + glob.glob('music/*.m4a') + glob.glob('music/*.wav'))
 song, song_vol = None, 1.0

@@ -444,14 +444,14 @@ def cmp_room(hour=None, floor_y=FLOOR_Y, window=True):
         d.rectangle([0, floor_y - 12, W, floor_y], fill=(214, 206, 192))
     if window and hour is not None:
         night = hour >= 18 or hour < 5
-        d.rectangle([70, 470, 300, 840], fill=(255, 255, 255))
-        d.rectangle([84, 484, 286, 826], fill=(44, 56, 96) if night else (204, 228, 245))
-        d.line([(185, 484), (185, 826)], fill=(255, 255, 255), width=8)
-        d.line([(84, 655), (286, 655)], fill=(255, 255, 255), width=8)
+        d.rectangle([40, 440, 240, 780], fill=(255, 255, 255))
+        d.rectangle([52, 452, 228, 768], fill=(44, 56, 96) if night else (204, 228, 245))
+        d.line([(140, 452), (140, 768)], fill=(255, 255, 255), width=8)
+        d.line([(52, 610), (228, 610)], fill=(255, 255, 255), width=8)
         if night:
-            d.ellipse([200, 510, 250, 560], fill=(246, 240, 205))
+            d.ellipse([160, 478, 206, 524], fill=(246, 240, 205))
         else:
-            d.ellipse([110, 510, 160, 560], fill=(255, 236, 160))
+            d.ellipse([76, 478, 122, 524], fill=(255, 236, 160))
     return img
 
 
@@ -590,9 +590,9 @@ def cmp_term(term, plain):
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([80, 420, 1000, 1500], radius=56, fill=(255, 255, 255), outline=(225, 220, 210), width=4)
     pill(d, W / 2, 570, '違いの正体', 48, INDIGO)
-    draw_caption(d, term, W / 2, 820, size=108, max_w=840, color=INDIGO, accent=INDIGO, max_lines=2)
-    d.line([(W / 2 - 60, 990), (W / 2 + 60, 990)], fill=INDIGO, width=6)
-    draw_caption(d, plain, W / 2, 1210, size=54, max_w=800, max_lines=5)
+    draw_caption(d, term, W / 2, 800, size=100, max_w=900, color=INDIGO, accent=INDIGO, max_lines=1)
+    d.line([(W / 2 - 60, 920), (W / 2 + 60, 920)], fill=INDIGO, width=6)
+    draw_caption(d, plain, W / 2, 1170, size=52, max_w=820, max_lines=6)
     disclaimer_line(d)
     return img
 

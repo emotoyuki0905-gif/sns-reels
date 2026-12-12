@@ -395,7 +395,7 @@ def draw_caption(d, text, cx, cy, size=62, max_w=940, color=INK, accent=INDIGO, 
     while True:
         f = font(SANS, size)
         items = []
-        for para in str(text).split('\n'):
+        for para in str(text).replace('／', '\n').split('\n'):  # 台本の「／」は改行の指定
             plain, mark = emph_runs(para)
             if not plain:
                 continue

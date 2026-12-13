@@ -411,7 +411,10 @@ def draw_caption(d, text, cx, cy, size=62, max_w=940, color=INK, accent=INDIGO, 
     for i, (ln, mk) in enumerate(items):
         x = cx - f.getlength(ln) / 2
         for j, ch in enumerate(ln):
-            d.text((x, top + i * lh + lh / 2), ch, font=f, fill=accent if j in mk else color, anchor='lm')
+            if j in mk:  # 強調は藍色の太字（縁取りで太く見せる）
+                d.text((x, top + i * lh + lh / 2), ch, font=f, fill=accent, anchor='lm', stroke_width=max(2, size // 22), stroke_fill=accent)
+            else:
+                d.text((x, top + i * lh + lh / 2), ch, font=f, fill=color, anchor='lm')
             x += f.getlength(ch)
 
 
@@ -692,6 +695,49 @@ def render_scenes(path, scenes, tail=0.6):
         sys.exit('比較型の場面動画を作れませんでした')
 
 
+# ---------- 読み上げ（比較型） ----------
+VOICE = os.environ.get('REEL_VOICE', 'ja-JP-NanamiNeural')
+VOICE_RATE = os.environ.get('REEL_VOICE_RATE', '+8%')
+
+
+def narr_clean(s):
+    return re.sub(r'[【】／\n]', '', str(s or '')).strip()
+
+
+def cmp_narr(line):
+    """比較型の1行を、読み上げる文にする（誰の話かが分かるように前置きする）"""
+    kind, p1, p2, p3 = parse_cmp(line)
+    if kind == '受':
+        return 'コーチングを受けた人は、' + narr_clean(p2)
+    if kind == '未':
+        return 'コーチングを受けていない人は、' + narr_clean(p2)
+    if kind == '差':
+        return 'コーチングを受けた人。' + narr_clean(p1) + 'コーチングを受けていない人。' + narr_clean(p2)
+    if kind == '正':
+        return '違いの正体は、' + narr_clean(p1) + '。' + narr_clean(p2)
+    return narr_clean(p2)
+
+
+def audio_len(path):
+    out = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path])
+    return float(out.decode().strip())
+
+
+def tts(text, path):
+    """日本語の声で読み上げた音声を作る。作れなかったら 0 を返す（その場面は無音）"""
+    if not text:
+        return 0.0
+    try:
+        subprocess.run([sys.executable, '-m', 'edge_tts', '--voice', VOICE, '--rate=' + VOICE_RATE, '--text', text,
+                        '--write-media', path], check=True, timeout=90)
+        return audio_len(path)
+    except Exception as e:  # noqa: BLE001
+        print('読み上げを作れませんでした（この場面は無音）:', e)
+        return 0.0
+
+
+narr_clips = []  # (mp3, 開始秒)
+
 # ---------- 組み立て ----------
 def seconds(text):
     return max(2.4, min(6.0, 1.4 + chars(text) * 0.12))
@@ -719,7 +765,18 @@ if style == 'story':
 elif style == 'compare':
     # 比較型: 場面ごとに1枚の絵（部屋・人物・字幕まで入った全画面）を作って、順に切り替える
     scenes = [cmp_cover()] + [cmp_build(b) for b in beats]
-    t = round(sum(sc['dur'] for sc in scenes), 2)
+    texts_n = ['\n'.join(title) if title else ''] + [cmp_narr(b) for b in beats]
+    t = 0.0
+    voice_on = spec.get('voice', True)
+    for i, (sc, tx) in enumerate(zip(scenes, texts_n)):
+        if voice_on:
+            mp = os.path.join(work, 'n%02d.mp3' % i)
+            n = tts(narr_clean(tx), mp)
+            if n > 0:
+                sc['dur'] = max(sc['dur'], round(n + 0.9, 2))  # 話し終わるまで場面を延ばす（前0.3秒・後0.6秒）
+                narr_clips.append((mp, t + 0.3))
+        t += sc['dur']
+    t = round(t, 2)
     segs.append((0.0, t, 'scene'))  # 場面は全部で1本の動画にする（人物が動く）
 else:
     for i, b in enumerate(beats):
@@ -732,6 +789,12 @@ else:
         t += d
 if ending:  # 最後の言葉: 画面いっぱいの写真の上に（どちらの型でも同じ）
     d = 4.8
+    if style == 'compare' and spec.get('voice', True):
+        mp = os.path.join(work, 'n_end.mp3')
+        n = tts(narr_clean(' '.join(ending)), mp)
+        if n > 0:
+            d = max(d, round(n + 1.0, 2))
+            narr_clips.append((mp, t + 0.4))
     p = os.path.join(work, 'ending.png')
     ending_layer(ending).save(p)
     texts.append((p, t + 0.4, d - 0.4, True))  # 写真が切り替わってから文字を出す
@@ -801,8 +864,28 @@ if spec.get('music', True):
             print('BGMを作れませんでした（無音にします）:', e)
             song = None
 use_music = song is not None
+
+# 読み上げの音声を1本にまとめる（場面ごとの開始位置に置く）
+narr_wav = None
+if narr_clips:
+    narr_wav = os.path.join(work, 'narr.wav')
+    ncmd = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error']
+    nparts = []
+    for i, (mp, st) in enumerate(narr_clips):
+        ncmd += ['-i', mp]
+        ms = int(st * 1000)
+        nparts.append('[%d:a]aresample=44100,aformat=channel_layouts=stereo,adelay=%d|%d[a%d]' % (i, ms, ms, i))
+    nparts.append('%samix=inputs=%d:normalize=0:dropout_transition=0,apad,atrim=0:%.2f,volume=1.6[n]'
+                  % (''.join('[a%d]' % i for i in range(len(narr_clips))), len(narr_clips), total))
+    ncmd += ['-filter_complex', ';'.join(nparts), '-map', '[n]', '-ar', '44100', '-ac', '2', narr_wav]
+    subprocess.run(ncmd, check=True)
+
 if use_music:
     cmd += ['-stream_loop', '-1', '-i', song]
+    if narr_wav:
+        cmd += ['-i', narr_wav]
+elif narr_wav:
+    cmd += ['-i', narr_wav]
 else:
     cmd += ['-f', 'lavfi', '-t', '%.2f' % total, '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100']
 audio_idx = len(bgs) + len(overlays) + 1
@@ -837,6 +920,9 @@ if use_music:
     parts.append('[%d:a]atrim=0:%.2f,asetpts=PTS-STARTPTS,volume=%.2f,afade=t=in:d=0.8,afade=t=out:st=%.2f:d=2.5[aout]'
                  % (audio_idx, total, song_vol, max(0, total - 2.5)))
     amap = '[aout]'
+    if narr_wav:  # 曲に読み上げを重ねる
+        parts.append('[aout][%d:a]amix=inputs=2:normalize=0:duration=first[amixed]' % (audio_idx + 1))
+        amap = '[amixed]'
 else:
     amap = '%d:a' % audio_idx
 

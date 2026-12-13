@@ -35,11 +35,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: 道具を入れる（ffmpeg・日本語フォント・Pillow）
+      - name: 道具を入れる（ffmpeg・日本語フォント・Pillow・読み上げ）
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
-          pip install --quiet pillow numpy
+          pip install --quiet pillow numpy edge-tts
 
       - name: 動画を作る
         env:

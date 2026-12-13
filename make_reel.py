@@ -697,7 +697,7 @@ def render_scenes(path, scenes, tail=0.6):
 
 # ---------- 読み上げ（比較型） ----------
 VOICE = os.environ.get('REEL_VOICE', 'ja-JP-NanamiNeural')
-VOICE_RATE = os.environ.get('REEL_VOICE_RATE', '+8%')
+VOICE_RATE = os.environ.get('REEL_VOICE_RATE', '+20%')
 
 
 def narr_clean(s):
@@ -708,11 +708,11 @@ def cmp_narr(line):
     """比較型の1行を、読み上げる文にする（誰の話かが分かるように前置きする）"""
     kind, p1, p2, p3 = parse_cmp(line)
     if kind == '受':
-        return 'コーチングを受けた人は、' + narr_clean(p2)
+        return '受けた人は、' + narr_clean(p2)
     if kind == '未':
-        return 'コーチングを受けていない人は、' + narr_clean(p2)
+        return '受けていない人は、' + narr_clean(p2)
     if kind == '差':
-        return 'コーチングを受けた人。' + narr_clean(p1) + 'コーチングを受けていない人。' + narr_clean(p2)
+        return '受けた人は、' + narr_clean(p1) + '受けていない人は、' + narr_clean(p2)
     if kind == '正':
         return '違いの正体は、' + narr_clean(p1) + '。' + narr_clean(p2)
     return narr_clean(p2)

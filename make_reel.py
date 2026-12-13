@@ -786,12 +786,7 @@ else:
         t += d
 if ending:  # 最後の言葉: 画面いっぱいの写真の上に（どちらの型でも同じ）
     d = 4.8
-    if style == 'compare' and spec.get('voice', True):
-        mp = os.path.join(work, 'n_end.mp3')
-        n = tts(narr_clean(' '.join(ending)), mp)
-        if n > 0:
-            d = max(d, round(n + 1.0, 2))
-            narr_clips.append((mp, t + 0.4))
+    # 最後の言葉は読み上げない（字幕だけ）
     p = os.path.join(work, 'ending.png')
     ending_layer(ending).save(p)
     texts.append((p, t + 0.4, d - 0.4, True))  # 写真が切り替わってから文字を出す

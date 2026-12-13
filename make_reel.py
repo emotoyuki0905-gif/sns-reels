@@ -5,7 +5,7 @@ SNSオートパイロット: 文字だけのリール動画を作る（GitHub Ac
 型（style）:
   story … 明朝ストーリー型。暗くした背景写真がゆっくり動き、縦書きの表紙 → 短い文が1つずつフェードで出る（文ごとに写真が変わる）
   box   … 白箱タイトル型。黒い背景の上に白い箱の太字タイトル、その下の写真の上で文が1つずつ切り替わる（文ごとに写真が変わる）
-  compare … 比較型。「受けた人（藍色）」と「受けてない人（グレー）」の平らな人物を、同じ場面で交互に見せる（25〜35秒）。
+  compare … 比較型。「コーチングを受けた人（藍色）」と「コーチングを受けていない人（グレー）」の平らな人物を、同じ場面で交互に見せる（25〜35秒）。
             台本の beats は 1行1場面で「種類｜項目1｜項目2｜項目3」: 共｜時刻｜字幕｜表情 / 受｜時刻｜字幕｜表情 / 未｜時刻｜字幕｜表情 / 差｜受けた人の結果｜受けてない人の結果 / 正｜用語｜やさしい言い換え
 入力（環境変数）:
   REEL_FILE   出力ファイル名（英数字・-・_）。reels/<REEL_FILE>.mp4 に保存
@@ -424,10 +424,15 @@ def pill(d, cx, cy, text, size, fill, color=(255, 255, 255), pad_x=36, pad_y=16)
 
 
 def name_tag(d, cx, cy, who):
-    if who == 'a':
-        pill(d, cx, cy, '受けた人', 44, INDIGO)
-    else:
-        pill(d, cx, cy, '受けてない人', 44, GRAYC)
+    """名札（2行）: コーチングを／受けた人、コーチングを／受けていない人"""
+    lines, fill = (('コーチングを', '受けた人'), INDIGO) if who == 'a' else (('コーチングを', '受けていない人'), GRAYC)
+    f = font(SANS, 38)
+    tw = max(f.getlength(x) for x in lines)
+    lh = 52
+    h = lh * 2 + 28
+    d.rounded_rectangle([cx - tw / 2 - 34, cy - h / 2, cx + tw / 2 + 34, cy + h / 2], radius=42, fill=fill)
+    for i, x in enumerate(lines):
+        d.text((cx, cy - lh / 2 + i * lh), x, font=f, fill=(255, 255, 255), anchor='mm')
 
 
 def hour_of(chip):
@@ -561,7 +566,7 @@ def new_ui():
 
 
 def disclaimer_line(d, y=1845):
-    d.text((W / 2, y), DISCLAIMER, font=font(SANS, 30), fill=(110, 114, 124), anchor='mm')
+    return  # 「イメージです」の注記は出さない（本人の指示 2026-12-13）
 
 
 def cmp_seconds(kind, text):
@@ -575,8 +580,8 @@ def cmp_cover():
     ui = new_ui()
     d = ImageDraw.Draw(ui)
     draw_caption(d, '\n'.join(title) if title else '同じ場面で、\nどれだけ差がつく？', W / 2, 470, size=92, max_w=960, max_lines=3)
-    name_tag(d, 300, 820, 'a')
-    name_tag(d, 780, 820, 'b')
+    name_tag(d, 300, 785, 'a')
+    name_tag(d, 780, 785, 'b')
     disclaimer_line(d)
     return {'bg': cmp_room(None, window=False), 'ui': ui, 'dur': 3.2,
             'figs': [dict(cx=300, ground=FLOOR_Y, s=0.82, color=INDIGO, mood='smile', wave=True, phase=0.0),
@@ -595,14 +600,14 @@ def cmp_scene(kind, chip, text, tokens):
     if kind == '共':
         figs = [dict(cx=300, ground=FLOOR_Y, s=0.82, color=INDIGO, mood=md or 'flat', phase=0.0),
                 dict(cx=780, ground=FLOOR_Y, s=0.82, color=GRAYC, mood=md or 'flat', phase=1.1)]
-        name_tag(d, 300, 820, 'a')
-        name_tag(d, 780, 820, 'b')
+        name_tag(d, 300, 785, 'a')
+        name_tag(d, 780, 785, 'b')
     else:
         who = 'a' if kind == '受' else 'b'
         cx = 430 if pose == 'sit' else 540
         figs = [dict(cx=cx, ground=FLOOR_Y, s=1.0, color=INDIGO if who == 'a' else GRAYC,
                      mood=md or ('smile' if who == 'a' else 'flat'), pose=pose, phase=0.0)]
-        name_tag(d, cx, 690, who)
+        name_tag(d, cx, 665, who)
     draw_caption(d, text, W / 2, 1650, size=62, max_w=940, max_lines=3)
     disclaimer_line(d)
     return {'bg': cmp_room(hour_of(chip)), 'ui': ui, 'figs': figs, 'dur': cmp_seconds(kind, text)}
@@ -614,7 +619,7 @@ def cmp_diff(left, right):
     d = ImageDraw.Draw(ui)
     pill(d, W / 2, 260, '2人の違い', 54, INK)
     for cx, who, txt in ((290, 'a', left), (790, 'b', right)):
-        name_tag(d, cx, 495, who)
+        name_tag(d, cx, 465, who)
         draw_caption(d, txt, cx, 1290, size=50, max_w=470, max_lines=5)
     disclaimer_line(d)
     return {'bg': cmp_room(None, floor_y=1030, window=False), 'ui': ui, 'dur': 4.6,
@@ -730,12 +735,6 @@ if ending:  # 最後の言葉: 画面いっぱいの写真の上に（どちら�
     p = os.path.join(work, 'ending.png')
     ending_layer(ending).save(p)
     texts.append((p, t + 0.4, d - 0.4, True))  # 写真が切り替わってから文字を出す
-    if style == 'compare':  # 比較型は、最後の写真の上にも「イメージです」の注記を出す
-        note = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-        draw_shadowed(note, lambda dr, fill: dr.text((W / 2, 1845), DISCLAIMER, font=font(SANS, 30), fill=fill, anchor='mm'), strength=170)
-        p_note = os.path.join(work, 'note.png')
-        note.save(p_note)
-        texts.append((p_note, t, d, False))
     segs.append((t, d, 'end'))
     t += d
 total = round(t, 2)

@@ -411,10 +411,7 @@ def draw_caption(d, text, cx, cy, size=62, max_w=940, color=INK, accent=INDIGO, 
     for i, (ln, mk) in enumerate(items):
         x = cx - f.getlength(ln) / 2
         for j, ch in enumerate(ln):
-            if j in mk:  # 強調は藍色の太字（縁取りで太く見せる）
-                d.text((x, top + i * lh + lh / 2), ch, font=f, fill=accent, anchor='lm', stroke_width=max(2, size // 22), stroke_fill=accent)
-            else:
-                d.text((x, top + i * lh + lh / 2), ch, font=f, fill=color, anchor='lm')
+            d.text((x, top + i * lh + lh / 2), ch, font=f, fill=accent if j in mk else color, anchor='lm')  # 強調は色だけ（字体は元のまま）
             x += f.getlength(ch)
 
 
@@ -641,7 +638,7 @@ def cmp_term(term, plain):
     d.line([(W / 2 - 60, 920), (W / 2 + 60, 920)], fill=INDIGO, width=6)
     draw_caption(d, plain, W / 2, 1170, size=52, max_w=820, max_lines=6)
     disclaimer_line(d)
-    return {'bg': bg, 'ui': ui, 'figs': [], 'dur': 4.6}
+    return {'bg': bg, 'ui': ui, 'figs': [], 'dur': 6.0}
 
 
 def parse_cmp(line):
@@ -707,6 +704,8 @@ def narr_clean(s):
 def cmp_narr(line):
     """比較型の1行を、読み上げる文にする（誰の話かが分かるように前置きする）"""
     kind, p1, p2, p3 = parse_cmp(line)
+    if kind in ('差', '正'):  # 2人の違い・違いの正体は字幕だけ（読み上げない）
+        return ''
     if kind == '受':
         return '受けた人は、' + narr_clean(p2)
     if kind == '未':
